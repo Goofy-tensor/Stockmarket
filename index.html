@@ -9,80 +9,129 @@
 <body>
 <div class="board">
   <div class="top">
-    <h1>📈 WOLF OF DE HEIKANTSTRAAT</h1>
-    <div class="st" id="st"></div>
+    <div class="brand">HEIKANT<span>STRAAT</span> EXCHANGE<small>EFFECTENBEURS · BANKIERSTEST</small></div>
+    <div class="pill off" id="st"></div>
     <div class="clock" id="clock">--:--</div>
   </div>
+  <div class="tape"><div id="tape"></div></div>
   <div class="main">
-    <div class="stocks" id="stocks"></div>
-    <div class="rank" id="rank"></div>
+    <div class="left">
+      <div class="panel qp">
+        <h2>Koersen</h2>
+        <div class="qr qh"><div>Symbool</div><div>Bedrijf</div><div>Laatste</div><div>Δ</div><div>Δ %</div><div>Hoog / Laag</div><div>Trend</div></div>
+        <div class="rkbox"><div id="rows"></div></div>
+      </div>
+    </div>
+    <div class="side">
+      <div class="panel idx" id="idx"></div>
+      <div class="panel rank"><h2>Ranking · kapitaal &amp; aandelen</h2><div class="rkbox"><div id="rank"></div></div></div>
+    </div>
   </div>
-  <div class="ticker"><span id="tick"></span></div>
+  <div class="news"><div class="lb">NIEUWS</div><div class="nw"><span id="tick"></span></div></div>
 </div>
 <div class="banner" id="banner"><div id="bannerTx"></div></div>
 <script src="shared.js"></script>
 <script>
-let S = load();
+let S = load(), lastP = {};
 
-function spark(h) {
-  const W = 200, H = 50, mn = Math.min(...h), mx = Math.max(...h), d = (mx - mn) || 1;
+function line(h, W, H, fill) {
+  const mn = Math.min(...h), mx = Math.max(...h), d = (mx - mn) || 1;
   const pts = h.map((v, i) => `${(i / Math.max(1, h.length - 1)) * W},${H - 3 - ((v - mn) / d) * (H - 6)}`).join(' ');
-  const col = h[h.length - 1] >= h[0] ? 'var(--up)' : 'var(--down)';
-  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>`;
+  const up = h[h.length - 1] >= h[0], col = up ? 'var(--up)' : 'var(--down)';
+  const area = fill ? `<defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${up ? '#00c853' : '#ff3b4e'}" stop-opacity=".35"/><stop offset="1" stop-color="${up ? '#00c853' : '#ff3b4e'}" stop-opacity="0"/></linearGradient></defs><polygon points="0,${H} ${pts} ${W},${H}" fill="url(#ag)"/>` : '';
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${area}<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
 }
+const arrow = d => (d >= 0 ? '▲' : '▼');
+const sg = n => (n >= 0 ? '+' : '−') + Math.abs(n).toFixed(2);
 
 function render() {
   S = load();
-  $('#st').textContent = S.running ? '● BEURS OPEN' : '⏸ BEURS GESLOTEN';
-  $('#st').style.color = S.running ? 'var(--up)' : 'var(--down)';
+  const st = $('#st'); st.textContent = S.running ? '● BEURS OPEN' : '● BEURS GESLOTEN'; st.className = 'pill ' + (S.running ? 'on' : 'off');
 
-  $('#stocks').innerHTML = S.companies.map(c => {
+  const rows = S.companies.map(c => {
     const prev = c.hist.length > 1 ? c.hist[c.hist.length - 2] : c.price;
-    const d = prev ? ((c.price - prev) / prev) * 100 : 0, up = d >= 0;
-    return `<div class="stock">
-      <div class="nm"><b>${esc(c.tag)}</b><span>${esc(c.name)}</span></div>
-      <div class="pr">${eur(c.price)}</div>
-      <div class="ch ${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${Math.abs(d).toFixed(2)}%</div>
-      ${spark(c.hist)}</div>`;
+    const d = c.price - prev, p = prev ? (d / prev) * 100 : 0, cl = d >= 0 ? 'up' : 'down';
+    const fl = lastP[c.id] !== undefined && lastP[c.id] !== c.price ? (c.price > lastP[c.id] ? 'fl-up' : 'fl-down') : '';
+    lastP[c.id] = c.price;
+    return { c, d, p, cl, fl };
+  });
+
+  fillLoop($('#rows'), rows.map(({ c, d, p, cl, fl }) => `<div class="qr qb">
+    <div class="tg">${esc(c.tag)}</div><div>${esc(c.name)}</div>
+    <div class="mono ${fl}"><b>${eur(c.price)}</b></div>
+    <div class="mono ${cl}">${sg(d)}</div><div class="mono ${cl}">${arrow(d)} ${Math.abs(p).toFixed(2)}%</div>
+    <div class="mono mute" style="font-size:.7em">${Math.max(...c.hist).toFixed(2)} / ${Math.min(...c.hist).toFixed(2)}</div>
+    <div>${line(c.hist, 120, 30)}</div></div>`).join(''));
+
+  const tp = rows.map(({ c, p, cl }) => `<span><b>${esc(c.tag)}</b>${c.price.toFixed(2)} <i class="${cl}" style="font-style:normal">${arrow(p)} ${Math.abs(p).toFixed(2)}%</i></span>`).join('');
+  if ($('#tape').dataset.h !== tp) { $('#tape').innerHTML = tp + tp; $('#tape').dataset.h = tp; }
+
+  const ih = (S.idx && S.idx.length ? S.idx : [idxVal(S)]);
+  const iv = ih[ih.length - 1], ip = ih.length > 1 ? ih[ih.length - 2] : iv, id = iv - ip, ipc = ip ? (id / ip) * 100 : 0;
+  $('#idx').innerHTML = `<h2 style="margin:-1.2vh -1.2vw 1vh">Heikant Index</h2><div class="v">${iv.toFixed(2)}</div>
+    <div class="d ${id >= 0 ? 'up' : 'down'}">${arrow(id)} ${sg(id)} (${Math.abs(ipc).toFixed(2)}%)</div>${line(ih.length > 1 ? ih : [iv, iv], 400, 100, true)}`;
+
+  // ranking met aandelenbezit per team
+  const em = { huis: '🏠', auto: '🚗', goud: '🪙', kunst: '🖼️' };
+  const data = S.teams.map(t => ({ t, k: capital(S, t) }));
+  if (!S.hideRanking) data.sort((a, b) => b.k - a.k);
+  const mx = Math.max(1, ...data.map(r => r.k));
+  const rows2 = data.map((r, i) => {
+    const t = r.t;
+    const chips = S.companies.filter(c => t.shares[c.id] > 0).map(c => `<span class="chip">${esc(c.tag)} <b>${t.shares[c.id]}</b></span>`)
+      .concat(S.props.map(p => { const n = t.assets.filter(a => a.pid === p.id).length; return n ? `<span class="chip">${em[p.id] || esc(p.name.slice(0, 4))} <b>${n}</b></span>` : ''; }).filter(Boolean));
+    return `<div class="row"><div class="l"><span class="n"><span class="mute mono">${S.hideRanking ? '' : i + 1}</span><i style="background:${t.color}"></i>${esc(t.name)}</span><b>${S.hideRanking ? '🔒' : eur(r.k)}</b></div>
+      ${S.hideRanking ? '' : `<div class="bar"><i style="width:${(r.k / mx) * 100}%;background:${t.color}"></i></div>`}
+      <div class="hold">${chips.join('') || '<span class="mute">Nog geen bezit</span>'}</div></div>`;
   }).join('');
+  const foot = S.hideRanking ? '' : '<div class="mute" style="font-size:.75em;padding:1vh 0">Enkel aandelen en eigendommen tellen. Cash is een kat in de zak.</div>';
+  fillLoop($('#rank'), rows2 + foot);
 
-  if (S.hideRanking) {
-    $('#rank').innerHTML = '<h2>🏆 Kapitaal</h2><p class="mute">🔒 De ranking is verborgen tot de afrekening…</p>';
-  } else {
-    const rows = S.teams.map(t => ({ t, k: capital(S, t) })).sort((a, b) => b.k - a.k);
-    const mx = Math.max(1, ...rows.map(r => r.k));
-    $('#rank').innerHTML = '<h2>🏆 Kapitaal (beurs + eigendommen)</h2>' + rows.map((r, i) =>
-      `<div class="row"><div class="l"><span>${i + 1}. ${esc(r.t.name)}</span><b>${eur(r.k)}</b></div>
-       <div class="bar"><i style="width:${(r.k / mx) * 100}%;background:${r.t.color}"></i></div></div>`).join('')
-      + '<p class="mute" style="font-size:.8em">Cash telt niet mee – een kat in de zak.</p>';
-  }
-
-  const items = S.news.length ? S.news.map(n => `<b>NIEUWS</b> ${esc(n.x)}`) : ['<b>NIEUWS</b> Welkom bij de bank. Enkel geld op de beurs of in eigendommen telt!'];
-  const html = items.join(' &nbsp;&nbsp;★&nbsp;&nbsp; ');
+  const items = S.news.length ? S.news.map(n => `<b>●</b> ${esc(n.x)}`) : ['<b>●</b> Welkom bij Heikantstraat Exchange. Enkel geld op de beurs of in eigendommen telt mee!'];
+  const html = items.join(' &nbsp;&nbsp;&nbsp; ');
   if ($('#tick').dataset.h !== html) { $('#tick').innerHTML = html; $('#tick').dataset.h = html; }
 }
 
-function fast() { // klok + banner, elke halve seconde
+function fast() { // klok + banner
   S = load();
   const c = $('#clock');
   if (S.endsAt) {
     const ms = S.endsAt - Date.now();
     if (ms <= 0) { c.textContent = 'EINDE'; c.classList.add('low'); }
     else {
-      const m = Math.floor(ms / 60000), sec = Math.floor(ms / 1000) % 60;
-      c.textContent = String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+      c.textContent = String(Math.floor(ms / 60000)).padStart(2, '0') + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0');
       c.classList.toggle('low', ms < 5 * 60000);
     }
   } else { c.textContent = new Date().toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' }); c.classList.remove('low'); }
-  const b = S.banner, el = $('#banner');
-  const on = b && Date.now() - b.ts < 7000;
+  const b = S.banner, el = $('#banner'), on = b && Date.now() - b.ts < 7000;
   el.className = 'banner' + (on ? ' on ' + b.kind : '');
-  if (on) $('#bannerTx').innerHTML = `${b.kind === 'up' ? '🚀' : '💥'} ${esc(b.tag)} ${b.pct > 0 ? '+' : ''}${b.pct}%<small>${esc(b.x)}</small>`;
+  if (on) $('#bannerTx').innerHTML = `${b.kind === 'up' ? '▲' : '▼'} ${esc(b.tag)} ${b.pct > 0 ? '+' : ''}${b.pct}%<small>${esc(b.x)}</small>`;
 }
 
+// ----- doorlopend scrollen van koersen en ranking (snelheid instelbaar in admin, standaard 12 px/s) -----
+const scOff = { rows: 0, rank: 0 }; let scT = 0;
+function fillLoop(el, html) {
+  const box = el.parentElement;
+  el.innerHTML = `<div class="cp">${html}</div>`;
+  if (S.rankScroll !== false) { // zoveel kopieën dat de lus naadloos sluit
+    const hh = el.firstElementChild.offsetHeight || 1, n = Math.ceil(box.clientHeight / hh) + 1;
+    el.innerHTML = Array(Math.max(2, n)).fill(`<div class="cp">${html}</div>`).join('');
+  }
+}
+function scLoop(t) {
+  const dt = Math.min(50, t - (scT || t)); scT = t;
+  const v = (S.scrollSpeed ?? 12) / 1000; // px per ms
+  for (const id of ['rows', 'rank']) {
+    const el = $('#' + id), cp = el.firstElementChild;
+    if (cp && S.rankScroll !== false && cp.offsetHeight > 0) { scOff[id] = (scOff[id] + dt * v) % cp.offsetHeight; el.style.transform = `translateY(${-scOff[id]}px)`; }
+    else el.style.transform = 'none';
+  }
+  requestAnimationFrame(scLoop);
+}
+requestAnimationFrame(scLoop);
 listen(render);
 setInterval(fast, 500);
-setInterval(render, 2000); // vangnet als sync niet aankomt
+setInterval(render, 2000);
 render(); fast();
 </script>
 </body>

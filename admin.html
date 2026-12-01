@@ -26,6 +26,8 @@
         <button onclick="mut(s=>s.endsAt=null)">Timer weg</button>
       </div>
       <div class="bar2"><label><input type="checkbox" id="hideR" onchange="mut(s=>s.hideRanking=this.checked)"> Ranking verbergen voor de leden</label></div>
+      <div class="bar2"><label><input type="checkbox" id="rkSc" onchange="mut(s=>s.rankScroll=this.checked)"> Koersen &amp; ranking automatisch laten scrollen</label>
+        <label>snelheid <input type="number" id="scSp" min="2" max="80" onchange="mut(s=>s.scrollSpeed=Math.max(2,+this.value))"> px/s</label></div>
     </section>
 
     <section>
@@ -195,6 +197,8 @@ function render() {
   $('#runBtn').className = S.running ? 'no' : 'go';
   if (document.activeElement !== $('#tickSec')) $('#tickSec').value = S.tickMs / 1000;
   $('#hideR').checked = S.hideRanking;
+  $('#rkSc').checked = S.rankScroll !== false;
+  if (document.activeElement !== $('#scSp')) $('#scSp').value = S.scrollSpeed ?? 12;
   if (document.activeElement !== $('#chaos')) $('#chaos').value = S.chaos ?? 1;
   fill('.selT', S.teams, t => t.name);
   fill('.selC', S.companies, c => `${c.tag} – ${eur(c.price)}`);

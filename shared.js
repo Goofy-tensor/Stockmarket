@@ -8,7 +8,7 @@ const eur = n => '€' + r2(n).toLocaleString('nl-BE', { minimumFractionDigits: 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const pick = a => a[Math.floor(Math.random() * a.length)];
 
-const mkCo = (name, tag, price, vol, drift) => ({ id: uid(), name, tag, price, vol, drift, hist: [price] });
+const mkCo = (name, tag, price, vol, drift) => ({ id: uid(), name, tag, price, vol, drift, base: price, hist: [price] });
 
 
 function seed() {
@@ -54,6 +54,8 @@ function capital(s, t) { // enkel aandelen + eigendommen; cash telt NIET mee
   return r2(sh + t.assets.reduce((a, x) => a + x.val, 0));
 }
 const logit = (s, x) => { s.log.unshift({ t: Date.now(), x }); s.log.length = Math.min(s.log.length, 60); };
+const idxVal = s => r2(s.companies.reduce((a, c) => a + c.price / (c.base || c.hist[0] || c.price), 0) / Math.max(1, s.companies.length) * 1000);
+const pushIdx = s => { (s.idx = s.idx || []).push(idxVal(s)); if (s.idx.length > 120) s.idx.shift(); };
 const pushHist = c => { c.hist.push(c.price); if (c.hist.length > 80) c.hist.shift(); };
 
 // ----- koersmotor -----
@@ -72,6 +74,7 @@ function tick(s) {
     const p = s.props.find(p => p.id === a.pid);
     if (p && a.val > 0) t.cash = r2(t.cash + p.income * s.tickMs / 60000);
   }));
+  pushIdx(s);
 }
 function catchUp(s) { // haalt gemiste ticks in (browser throttle)
   if (!s.running) { s.last = Date.now(); return false; }
@@ -88,6 +91,7 @@ function shock(s, cid, pct, text) {
   c.price = Math.max(1, r2(c.price * (1 + pct / 100))); pushHist(c);
   if (text) { s.news.unshift({ t: Date.now(), x: text }); s.news.length = Math.min(s.news.length, 15); }
   s.banner = { ts: Date.now(), kind: pct >= 0 ? 'up' : 'down', x: text || `${c.name} ${pct > 0 ? '+' : ''}${pct}%`, tag: c.tag, pct };
+  pushIdx(s);
   logit(s, `${c.tag} ${pct > 0 ? '+' : ''}${pct}%${text ? ' – ' + text : ''}`);
 }
 // beurscrash / beursstijging: avg = gemiddeld % (negatief = crash), variation = hoe verschillend de bedrijven reageren (0 = allemaal gelijk, 1 = erg uiteenlopend)
@@ -102,5 +106,6 @@ function marketMove(s, avg, variation, text) {
   const msg = text || (avg < 0 ? 'BEURSCRASH! De markt stort in.' : 'BEURSRALLY! De markt schiet omhoog.');
   s.news.unshift({ t: Date.now(), x: msg }); s.news.length = Math.min(s.news.length, 15);
   s.banner = { ts: Date.now(), kind: avg >= 0 ? 'up' : 'down', x: msg, tag: 'BEURS', pct: avg };
+  pushIdx(s);
   logit(s, `${avg < 0 ? 'CRASH' : 'STIJGING'} gem. ${avg}%: ${parts.join(', ')}`);
 }
