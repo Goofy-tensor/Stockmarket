@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beheer – Wolf of de Heikantstraat</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="adm">
+  <h1>🎛️ Beurs-beheer</h1>
+  <p class="mute">Houd dit venster open: het draait de koersmotor. Koersbord: <a href="index.html" target="_blank" style="color:var(--gold)">index.html</a> (open op de beamer).</p>
+  <div class="grid">
+
+    <section>
+      <h2>⏯ Spelbesturing</h2>
+      <div class="bar2">
+        <button id="runBtn" class="go" onclick="toggleRun()"></button>
+        <button onclick="mut(s=>tick(s))">Tick nu</button>
+        <label>Tick elke <input type="number" id="tickSec" min="1" onchange="mut(s=>s.tickMs=Math.max(1,+this.value)*1000)"> s</label>
+        <label title="0 = rustig, 1 = normaal, 3 = chaos">Willekeur <input type="number" id="chaos" min="0" max="5" step="0.1" onchange="mut(s=>s.chaos=Math.max(0,+this.value))"></label>
+      </div>
+      <div class="bar2">
+        <label>Timer <input type="number" id="durMin" value="150" min="1"> min</label>
+        <button onclick="mut(s=>s.endsAt=Date.now()+(+$('#durMin').value)*60000)">Start timer</button>
+        <button onclick="mut(s=>s.endsAt=null)">Timer weg</button>
+      </div>
+      <div class="bar2"><label><input type="checkbox" id="hideR" onchange="mut(s=>s.hideRanking=this.checked)"> Ranking verbergen voor de leden</label></div>
+    </section>
+
+    <section>
+      <h2>💸 Handelen &amp; geld boeken</h2>
+      <div class="bar2">
+        <select class="selT" id="tTeam"></select>
+        <select class="selC" id="tCo"></select>
+        <input type="number" id="tQty" value="1" min="1">
+        <button class="ok" onclick="trade(1)">Koop</button>
+        <button class="no" onclick="trade(-1)">Verkoop</button>
+      </div>
+      <div class="bar2">
+        <select class="selT" id="mTeam"></select>
+        <input type="number" id="mAmt" value="50" step="10"> <span class="mute">(negatief = afnemen)</span>
+        <button onclick="mut(s=>{const t=team(s,$('#mTeam').value);t.cash=r2(t.cash+(+$('#mAmt').value));logit(s,t.name+' cash '+$('#mAmt').value)})">Boek geld</button>
+      </div>
+    </section>
+
+    <section class="wide">
+      <h2>📊 Bedrijven (aandelen)</h2>
+      <div id="cmp"></div>
+      <div class="bar2">
+        <input type="text" id="nName" placeholder="Naam" style="width:180px"> <input type="text" id="nTag" placeholder="TAG" style="width:70px">
+        <input type="number" id="nPrice" value="50" title="Startkoers"> <button onclick="addCo()">+ Bedrijf</button>
+        <span class="mute">Vol = schommeling %/tick, Drift = gemiddelde trend %/tick</span>
+      </div>
+    </section>
+
+    <section class="wide">
+      <h2>👥 Teams</h2>
+      <div id="teams"></div>
+    </section>
+
+    <section>
+      <h2>🏠 Eigendommen kopen</h2>
+      <div class="bar2">
+        <select class="selT" id="pTeam"></select><select class="selP" id="pProp"></select>
+        <input type="number" id="pQty" value="1" min="1"><button class="ok" onclick="buyProp()">Koop</button>
+      </div>
+      <div id="props"></div>
+      <div class="bar2"><input type="text" id="npName" placeholder="Nieuw eigendom" style="width:140px"><input type="number" id="npPrice" value="100"><button onclick="addProp()">+ Eigendom</button></div>
+      <p class="mute">Inkomst = passief €/min (bv. huis verhuren). Namaak% = kans dat het niets waard is (kunst).</p>
+    </section>
+
+    <section>
+      <h2>💥 Beurscrash / 🚀 Beursstijging</h2>
+      <div class="bar2">
+        <label>Gemiddeld <input type="number" id="mvPct" value="20" min="1" max="90"> %</label>
+        <label>Verschil tussen bedrijven <input type="number" id="mvVar" value="60" min="0" max="100"> %</label>
+      </div>
+      <div class="bar2"><input type="text" id="mvTx" placeholder="Eigen nieuwsbericht (optioneel)"></div>
+      <div class="bar2">
+        <button class="no" onclick="mv(-1)">💥 Beurscrash</button>
+        <button class="ok" onclick="mv(1)">🚀 Beursstijging</button>
+      </div>
+      <p class="mute">Elk bedrijf beweegt in dezelfde richting maar met andere kracht rond het gemiddelde. Bij 60% verschil raakt het ene bedrijf bv. 8% en het andere 32%.</p>
+    </section>
+
+    <section>
+      <h2>🕶 Zwarte markt &amp; nieuws</h2>
+      <div class="bar2">
+        <select class="selC" id="rCo"></select>
+        <select id="rDir"><option value="1">omhoog</option><option value="-1">omlaag</option></select>
+        <input type="number" id="rPct" value="10" min="1"> %
+      </div>
+      <div class="bar2"><input type="text" id="rTx" placeholder="Gerucht/nieuwsbericht (optioneel, komt op de ticker)"></div>
+      <div class="bar2"><button class="go" onclick="mut(s=>shock(s,$('#rCo').value,(+$('#rDir').value)*(+$('#rPct').value),$('#rTx').value.trim()||null))">Voer door</button></div>
+      <hr style="border-color:var(--line)">
+      <div class="bar2"><input type="text" id="nwTx" placeholder="Vrij nieuwsbericht"><button onclick="if($('#nwTx').value)mut(s=>{s.news.unshift({t:Date.now(),x:$('#nwTx').value});s.news.length=Math.min(15,s.news.length)});$('#nwTx').value=''">Publiceer</button>
+      <button onclick="mut(s=>s.news=[])">Wis ticker</button></div>
+    </section>
+
+    <section class="wide">
+      <h2>🗂 Log &amp; data</h2>
+      <div class="bar2">
+        <button onclick="exp()">Export JSON</button>
+        <label>Import <input type="file" accept=".json" onchange="imp(this.files[0])"></label>
+        <button class="no" onclick="if(confirm('Alles resetten naar de beginsituatie?')){localStorage.removeItem(KEY);S=load();save(S);render()}">Reset</button>
+      </div>
+      <div class="log" id="log"></div>
+    </section>
+  </div>
+</div>
+
+<script src="shared.js"></script>
+<script>
+let S = load();
+const team = (s, id) => s.teams.find(t => t.id === id);
+const mut = f => { S = load(); f(S); save(S); render(); };
+const num = (id, f, v) => `<input type="number" step="any" value="${v}" onchange="ed('${id}',${f},this.value,1)">`;
+
+// generiek veld aanpassen: ed(lijst|id, id, veld, waarde, isNummer)
+function ed(list, id, field, val, isNum) {
+  mut(s => {
+    const o = s[list].find(x => x.id === id); if (!o) return;
+    o[field] = isNum ? +val : val;
+    if (list === 'companies' && field === 'price') { o.price = Math.max(1, o.price); pushHist(o); }
+  });
+}
+const edN = (l, id, f, v) => `<input type="number" step="any" value="${v}" onchange="ed('${l}','${id}','${f}',this.value,1)">`;
+const edT = (l, id, f, v, w) => `<input type="text" value="${esc(v)}" style="${w ? 'width:' + w : ''}" onchange="ed('${l}','${id}','${f}',this.value)">`;
+const del = (l, id) => `<button class="no" onclick="if(confirm('Verwijderen?'))mut(s=>s.${l}=s.${l}.filter(x=>x.id==='${id}'?false:true))">✕</button>`;
+const sh = (id, p) => `<button onclick="mut(s=>shock(s,'${id}',${p}))">${p > 0 ? '+' : ''}${p}%</button>`;
+
+function mv(dir) {
+  const p = Math.abs(+$('#mvPct').value) || 0; if (!p) return;
+  mut(s => marketMove(s, dir * p, (+$('#mvVar').value || 0) / 100, $('#mvTx').value.trim() || null));
+  $('#mvTx').value = '';
+}
+function toggleRun() { mut(s => { s.running = !s.running; s.last = Date.now(); logit(s, s.running ? 'Beurs geopend' : 'Beurs gesloten'); }); }
+
+function trade(dir) {
+  mut(s => {
+    const t = team(s, $('#tTeam').value), c = s.companies.find(c => c.id === $('#tCo').value), q = Math.floor(+$('#tQty').value);
+    if (!t || !c || !(q > 0)) return;
+    const cost = r2(q * c.price);
+    if (dir > 0) {
+      if (t.cash < cost) return alert(`${t.name} heeft maar ${eur(t.cash)} cash (nodig: ${eur(cost)}).`);
+      t.cash = r2(t.cash - cost); t.shares[c.id] = (t.shares[c.id] || 0) + q;
+    } else {
+      if ((t.shares[c.id] || 0) < q) return alert(`${t.name} heeft niet genoeg aandelen ${c.tag}.`);
+      t.cash = r2(t.cash + cost); t.shares[c.id] -= q;
+    }
+    logit(s, `${t.name} ${dir > 0 ? 'kocht' : 'verkocht'} ${q}× ${c.tag} aan ${eur(c.price)}`);
+  });
+}
+function buyProp() {
+  mut(s => {
+    const t = team(s, $('#pTeam').value), p = s.props.find(p => p.id === $('#pProp').value), q = Math.floor(+$('#pQty').value);
+    if (!t || !p || !(q > 0)) return;
+    const cost = r2(q * p.price);
+    if (t.cash < cost) return alert(`${t.name} heeft maar ${eur(t.cash)} cash (nodig: ${eur(cost)}).`);
+    t.cash = r2(t.cash - cost);
+    let fakes = 0;
+    for (let i = 0; i < q; i++) { const f = Math.random() * 100 < p.fake; fakes += f; t.assets.push({ id: uid(), pid: p.id, val: f ? 0 : p.price }); }
+    logit(s, `${t.name} kocht ${q}× ${p.name}${fakes ? ` (waarvan ${fakes} NAMAAK!)` : ''}`);
+  });
+}
+function addCo() {
+  const n = $('#nName').value.trim(); if (!n) return;
+  mut(s => s.companies.push(mkCo(n, ($('#nTag').value || n.slice(0, 3)).toUpperCase(), Math.max(1, +$('#nPrice').value || 50), 2, 0)));
+  $('#nName').value = ''; $('#nTag').value = '';
+}
+function addProp() {
+  const n = $('#npName').value.trim(); if (!n) return;
+  mut(s => s.props.push({ id: uid(), name: n, price: +$('#npPrice').value || 100, income: 0, fake: 0 })); $('#npName').value = '';
+}
+function exp() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(load(), null, 1)], { type: 'application/json' }));
+  a.download = 'beurs-backup.json'; a.click();
+}
+function imp(f) { if (!f) return; f.text().then(t => { try { const s = JSON.parse(t); if (!s.companies) throw 0; save(s); S = s; render(); } catch (e) { alert('Ongeldig bestand'); } }); }
+
+function fill(sel, items, label) { // behoudt keuze
+  document.querySelectorAll(sel).forEach(el => {
+    const v = el.value, extra = el.dataset.any ? '<option value="">(willekeurig)</option>' : '';
+    el.innerHTML = extra + items.map(i => `<option value="${i.id}">${esc(label(i))}</option>`).join('');
+    if ([...el.options].some(o => o.value === v)) el.value = v;
+  });
+}
+const busy = id => document.activeElement && document.activeElement.closest && document.activeElement.closest('#' + id);
+
+function render() {
+  S = load();
+  $('#runBtn').textContent = S.running ? '⏸ Pauzeer beurs' : '▶ Open beurs';
+  $('#runBtn').className = S.running ? 'no' : 'go';
+  if (document.activeElement !== $('#tickSec')) $('#tickSec').value = S.tickMs / 1000;
+  $('#hideR').checked = S.hideRanking;
+  if (document.activeElement !== $('#chaos')) $('#chaos').value = S.chaos ?? 1;
+  fill('.selT', S.teams, t => t.name);
+  fill('.selC', S.companies, c => `${c.tag} – ${eur(c.price)}`);
+  fill('.selP', S.props, p => `${p.name} (${eur(p.price)})`);
+
+  if (!busy('cmp')) $('#cmp').innerHTML = `<table><tr><th>Naam</th><th>Tag</th><th>Koers</th><th>Vol</th><th>Drift</th><th>Ingreep</th><th></th></tr>` +
+    S.companies.map(c => `<tr><td>${edT('companies', c.id, 'name', c.name)}</td><td>${edT('companies', c.id, 'tag', c.tag, '70px')}</td>
+    <td>${edN('companies', c.id, 'price', c.price)}</td><td>${edN('companies', c.id, 'vol', c.vol)}</td><td>${edN('companies', c.id, 'drift', c.drift)}</td>
+    <td>${[-30, -15, -5, 5, 15, 30].map(p => sh(c.id, p)).join('')}</td><td>${del('companies', c.id)}</td></tr>`).join('') + '</table>';
+
+  if (!busy('teams')) $('#teams').innerHTML = `<table><tr><th></th><th>Naam</th><th>Cash</th><th>Aandelen</th><th>Eigendommen</th><th>Kapitaal</th></tr>` +
+    S.teams.map(t => {
+      const sh = S.companies.filter(c => t.shares[c.id] > 0).map(c => `${c.tag}×${t.shares[c.id]}`).join(' ') || '–';
+      const as = S.props.map(p => { const a = t.assets.filter(x => x.pid === p.id); const z = a.filter(x => !x.val).length; return a.length ? `${p.name}×${a.length}${z ? ` (${z} namaak)` : ''}` : ''; }).filter(Boolean).join(', ') || '–';
+      return `<tr><td><input type="color" value="${t.color}" onchange="ed('teams','${t.id}','color',this.value)"></td><td>${edT('teams', t.id, 'name', t.name)}</td>
+      <td>${eur(t.cash)}</td><td>${sh}</td><td>${as}</td><td><b>${eur(capital(S, t))}</b></td></tr>`;
+    }).join('') + '</table>';
+
+  if (!busy('props')) $('#props').innerHTML = `<table><tr><th>Naam</th><th>Prijs</th><th>€/min</th><th>Namaak%</th><th></th></tr>` +
+    S.props.map(p => `<tr><td>${edT('props', p.id, 'name', p.name)}</td><td>${edN('props', p.id, 'price', p.price)}</td><td>${edN('props', p.id, 'income', p.income)}</td><td>${edN('props', p.id, 'fake', p.fake)}</td><td>${del('props', p.id)}</td></tr>`).join('') + '</table>';
+
+  $('#log').innerHTML = S.log.map(l => `<div>${new Date(l.t).toLocaleTimeString('nl-BE')} – ${esc(l.x)}</div>`).join('');
+}
+
+listen(render);
+setInterval(() => { S = load(); if (catchUp(S)) { save(S); render(); } }, 1000); // koersmotor
+render();
+</script>
+</body>
+</html>

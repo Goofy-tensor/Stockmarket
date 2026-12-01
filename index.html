@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Koersbord – Wolf of de Heikantstraat</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="board">
+  <div class="top">
+    <h1>📈 WOLF OF DE HEIKANTSTRAAT</h1>
+    <div class="st" id="st"></div>
+    <div class="clock" id="clock">--:--</div>
+  </div>
+  <div class="main">
+    <div class="stocks" id="stocks"></div>
+    <div class="rank" id="rank"></div>
+  </div>
+  <div class="ticker"><span id="tick"></span></div>
+</div>
+<div class="banner" id="banner"><div id="bannerTx"></div></div>
+<script src="shared.js"></script>
+<script>
+let S = load();
+
+function spark(h) {
+  const W = 200, H = 50, mn = Math.min(...h), mx = Math.max(...h), d = (mx - mn) || 1;
+  const pts = h.map((v, i) => `${(i / Math.max(1, h.length - 1)) * W},${H - 3 - ((v - mn) / d) * (H - 6)}`).join(' ');
+  const col = h[h.length - 1] >= h[0] ? 'var(--up)' : 'var(--down)';
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+function render() {
+  S = load();
+  $('#st').textContent = S.running ? '● BEURS OPEN' : '⏸ BEURS GESLOTEN';
+  $('#st').style.color = S.running ? 'var(--up)' : 'var(--down)';
+
+  $('#stocks').innerHTML = S.companies.map(c => {
+    const prev = c.hist.length > 1 ? c.hist[c.hist.length - 2] : c.price;
+    const d = prev ? ((c.price - prev) / prev) * 100 : 0, up = d >= 0;
+    return `<div class="stock">
+      <div class="nm"><b>${esc(c.tag)}</b><span>${esc(c.name)}</span></div>
+      <div class="pr">${eur(c.price)}</div>
+      <div class="ch ${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${Math.abs(d).toFixed(2)}%</div>
+      ${spark(c.hist)}</div>`;
+  }).join('');
+
+  if (S.hideRanking) {
+    $('#rank').innerHTML = '<h2>🏆 Kapitaal</h2><p class="mute">🔒 De ranking is verborgen tot de afrekening…</p>';
+  } else {
+    const rows = S.teams.map(t => ({ t, k: capital(S, t) })).sort((a, b) => b.k - a.k);
+    const mx = Math.max(1, ...rows.map(r => r.k));
+    $('#rank').innerHTML = '<h2>🏆 Kapitaal (beurs + eigendommen)</h2>' + rows.map((r, i) =>
+      `<div class="row"><div class="l"><span>${i + 1}. ${esc(r.t.name)}</span><b>${eur(r.k)}</b></div>
+       <div class="bar"><i style="width:${(r.k / mx) * 100}%;background:${r.t.color}"></i></div></div>`).join('')
+      + '<p class="mute" style="font-size:.8em">Cash telt niet mee – een kat in de zak.</p>';
+  }
+
+  const items = S.news.length ? S.news.map(n => `<b>NIEUWS</b> ${esc(n.x)}`) : ['<b>NIEUWS</b> Welkom bij de bank. Enkel geld op de beurs of in eigendommen telt!'];
+  const html = items.join(' &nbsp;&nbsp;★&nbsp;&nbsp; ');
+  if ($('#tick').dataset.h !== html) { $('#tick').innerHTML = html; $('#tick').dataset.h = html; }
+}
+
+function fast() { // klok + banner, elke halve seconde
+  S = load();
+  const c = $('#clock');
+  if (S.endsAt) {
+    const ms = S.endsAt - Date.now();
+    if (ms <= 0) { c.textContent = 'EINDE'; c.classList.add('low'); }
+    else {
+      const m = Math.floor(ms / 60000), sec = Math.floor(ms / 1000) % 60;
+      c.textContent = String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+      c.classList.toggle('low', ms < 5 * 60000);
+    }
+  } else { c.textContent = new Date().toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' }); c.classList.remove('low'); }
+  const b = S.banner, el = $('#banner');
+  const on = b && Date.now() - b.ts < 7000;
+  el.className = 'banner' + (on ? ' on ' + b.kind : '');
+  if (on) $('#bannerTx').innerHTML = `${b.kind === 'up' ? '🚀' : '💥'} ${esc(b.tag)} ${b.pct > 0 ? '+' : ''}${b.pct}%<small>${esc(b.x)}</small>`;
+}
+
+listen(render);
+setInterval(fast, 500);
+setInterval(render, 2000); // vangnet als sync niet aankomt
+render(); fast();
+</script>
+</body>
+</html>
