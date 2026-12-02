@@ -86,16 +86,16 @@ function catchUp(s) { // haalt gemiste ticks in (browser throttle)
 }
 
 // ----- handmatige ingrepen -----
-function shock(s, cid, pct, text) {
+function shock(s, cid, pct, text, popup = true) {
   const c = s.companies.find(c => c.id === cid); if (!c) return;
   c.price = Math.max(1, r2(c.price * (1 + pct / 100))); pushHist(c);
   if (text) { s.news.unshift({ t: Date.now(), x: text }); s.news.length = Math.min(s.news.length, 15); }
-  s.banner = { ts: Date.now(), kind: pct >= 0 ? 'up' : 'down', x: text || `${c.name} ${pct > 0 ? '+' : ''}${pct}%`, tag: c.tag, pct };
+  if (popup) s.banner = { ts: Date.now(), kind: pct >= 0 ? 'up' : 'down', x: text || `${c.name} ${pct > 0 ? '+' : ''}${pct}%`, tag: c.tag, pct };
   pushIdx(s);
   logit(s, `${c.tag} ${pct > 0 ? '+' : ''}${pct}%${text ? ' – ' + text : ''}`);
 }
 // beurscrash / beursstijging: avg = gemiddeld % (negatief = crash), variation = hoe verschillend de bedrijven reageren (0 = allemaal gelijk, 1 = erg uiteenlopend)
-function marketMove(s, avg, variation, text) {
+function marketMove(s, avg, variation, text, popup = true) {
   const v = Math.min(1, Math.max(0, variation));
   const parts = s.companies.map(c => {
     const f = Math.max(0.05, 1 + (Math.random() * 2 - 1) * v); // zelfde richting, andere kracht
@@ -105,7 +105,7 @@ function marketMove(s, avg, variation, text) {
   });
   const msg = text || (avg < 0 ? 'BEURSCRASH! De markt stort in.' : 'BEURSRALLY! De markt schiet omhoog.');
   s.news.unshift({ t: Date.now(), x: msg }); s.news.length = Math.min(s.news.length, 15);
-  s.banner = { ts: Date.now(), kind: avg >= 0 ? 'up' : 'down', x: msg, tag: 'BEURS', pct: avg };
+  if (popup) s.banner = { ts: Date.now(), kind: avg >= 0 ? 'up' : 'down', x: msg, tag: 'BEURS', pct: avg };
   pushIdx(s);
   logit(s, `${avg < 0 ? 'CRASH' : 'STIJGING'} gem. ${avg}%: ${parts.join(', ')}`);
 }

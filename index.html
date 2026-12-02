@@ -68,8 +68,8 @@ function render() {
 
   const ih = (S.idx && S.idx.length ? S.idx : [idxVal(S)]);
   const iv = ih[ih.length - 1], ip = ih.length > 1 ? ih[ih.length - 2] : iv, id = iv - ip, ipc = ip ? (id / ip) * 100 : 0;
-  $('#idx').innerHTML = `<h2 style="margin:-1.2vh -1.2vw 1vh">Heikant Index</h2><div class="v">${iv.toFixed(2)}</div>
-    <div class="d ${id >= 0 ? 'up' : 'down'}">${arrow(id)} ${sg(id)} (${Math.abs(ipc).toFixed(2)}%)</div>${line(ih.length > 1 ? ih : [iv, iv], 400, 100, true)}`;
+  $('#idx').innerHTML = `<h2>Heikant Index</h2><div class="ib"><div class="iv"><div class="v">${iv.toFixed(2)}</div>
+    <div class="d ${id >= 0 ? 'up' : 'down'}">${arrow(id)} ${sg(id)} (${Math.abs(ipc).toFixed(2)}%)</div></div>${line(ih.length > 1 ? ih : [iv, iv], 400, 100, true)}</div>`;
 
   // ranking met aandelenbezit per team
   const em = { huis: '🏠', auto: '🚗', goud: '🪙', kunst: '🖼️' };

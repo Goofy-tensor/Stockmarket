@@ -10,6 +10,10 @@
 <div class="adm">
   <h1>🎛️ Beurs-beheer</h1>
   <p class="mute">Houd dit venster open: het draait de koersmotor. Koersbord: <a href="index.html" target="_blank" style="color:var(--gold)">index.html</a> (open op de beamer).</p>
+  <div class="bar2" style="margin-bottom:10px">
+    <button class="go" id="undoBtn" onclick="undo()">↩ Ongedaan maken</button>
+    <span class="mute" id="undoLbl"></span>
+  </div>
   <div class="grid">
 
     <section>
@@ -42,7 +46,7 @@
       <div class="bar2">
         <select class="selT" id="mTeam"></select>
         <input type="number" id="mAmt" value="50" step="10"> <span class="mute">(negatief = afnemen)</span>
-        <button onclick="mut(s=>{const t=team(s,$('#mTeam').value);t.cash=r2(t.cash+(+$('#mAmt').value));logit(s,t.name+' cash '+$('#mAmt').value)})">Boek geld</button>
+        <button onclick="act(s=>{const t=team(s,$('#mTeam').value);t.cash=r2(t.cash+(+$('#mAmt').value));logit(s,t.name+' cash '+$('#mAmt').value);return t.name+' cash '+$('#mAmt').value})">Boek geld</button>
       </div>
     </section>
 
@@ -79,6 +83,7 @@
         <label>Verschil tussen bedrijven <input type="number" id="mvVar" value="60" min="0" max="100"> %</label>
       </div>
       <div class="bar2"><input type="text" id="mvTx" placeholder="Eigen nieuwsbericht (optioneel)"></div>
+      <div class="bar2"><label><input type="checkbox" id="mvPop" checked> Toon pop-up op het koersbord</label></div>
       <div class="bar2">
         <button class="no" onclick="mv(-1)">💥 Beurscrash</button>
         <button class="ok" onclick="mv(1)">🚀 Beursstijging</button>
@@ -93,10 +98,11 @@
         <select id="rDir"><option value="1">omhoog</option><option value="-1">omlaag</option></select>
         <input type="number" id="rPct" value="10" min="1"> %
       </div>
-      <div class="bar2"><input type="text" id="rTx" placeholder="Gerucht/nieuwsbericht (optioneel, komt op de ticker)"></div>
-      <div class="bar2"><button class="go" onclick="mut(s=>shock(s,$('#rCo').value,(+$('#rDir').value)*(+$('#rPct').value),$('#rTx').value.trim()||null))">Voer door</button></div>
+      <div class="bar2"><input type="text" id="rTx" placeholder="Gerucht/nieuwsbericht (optioneel, komt op de onderbalk)"></div>
+      <div class="bar2"><label><input type="checkbox" id="rPop" checked> Toon pop-up op het koersbord</label></div>
+      <div class="bar2"><button class="go" onclick="act(s=>{shock(s,$('#rCo').value,(+$('#rDir').value)*(+$('#rPct').value),$('#rTx').value.trim()||null,$('#rPop').checked);return 'Gerucht'})">Voer door</button></div>
       <hr style="border-color:var(--line)">
-      <div class="bar2"><input type="text" id="nwTx" placeholder="Vrij nieuwsbericht"><button onclick="if($('#nwTx').value)mut(s=>{s.news.unshift({t:Date.now(),x:$('#nwTx').value});s.news.length=Math.min(15,s.news.length)});$('#nwTx').value=''">Publiceer</button>
+      <div class="bar2"><input type="text" id="nwTx" placeholder="Nieuws voor de onderbalk (zonder pop-up, zonder koersverandering)"><button onclick="if($('#nwTx').value)act(s=>{s.news.unshift({t:Date.now(),x:$('#nwTx').value});s.news.length=Math.min(15,s.news.length);return 'Nieuwsbericht'});$('#nwTx').value=''">Publiceer</button>
       <button onclick="mut(s=>s.news=[])">Wis ticker</button></div>
     </section>
 
@@ -119,6 +125,42 @@ const team = (s, id) => s.teams.find(t => t.id === id);
 const mut = f => { S = load(); f(S); save(S); render(); };
 const num = (id, f, v) => `<input type="number" step="any" value="${v}" onchange="ed('${id}',${f},this.value,1)">`;
 
+// ===UNDO-START
+// Ongedaan maken: onthoudt per boeking/ingreep wat er veranderde (teams, koersen, nieuws, pop-up)
+const snap = s => ({ t: JSON.parse(JSON.stringify(s.teams)), p: Object.fromEntries(s.companies.map(c => [c.id, c.price])), n: s.news.slice(), b: s.banner });
+function act(f) {
+  mut(s => {
+    const b = snap(s), label = f(s), a = snap(s);
+    const d = { label: label || 'actie', ts: Date.now(), teams: [], prices: [], news: [], banner: s.banner !== b.b };
+    a.t.forEach((t, i) => { const o = b.t.find(x => x.id === t.id); if (o && JSON.stringify(o) !== JSON.stringify(t)) d.teams.push({ id: t.id, before: o, after: t }); });
+    Object.keys(a.p).forEach(id => { if (b.p[id] !== undefined && b.p[id] !== a.p[id]) d.prices.push({ id, before: b.p[id], after: a.p[id] }); });
+    d.news = s.news.filter(n => !b.n.includes(n)).map(n => n.t + '|' + n.x);
+    if (!d.teams.length && !d.prices.length && !d.news.length && !d.banner) return;
+    s.undo = (s.undo || []); s.undo.push(d); if (s.undo.length > 30) s.undo.shift();
+  });
+}
+function undo() {
+  mut(s => {
+    const d = (s.undo || []).pop(); if (!d) return;
+    d.teams.forEach(x => { // cash: enkel het verschil van die actie terugdraaien (passief inkomen blijft)
+      const t = s.teams.find(t => t.id === x.id); if (!t) return;
+      const cash = r2(t.cash + (x.before.cash - x.after.cash));
+      t.shares = x.before.shares; t.assets = x.before.assets; t.cash = cash;
+    });
+    d.prices.forEach(x => { // koers: de verhouding terugdraaien, zodat de markt sindsdien niet verloren gaat
+      const c = s.companies.find(c => c.id === x.id); if (!c) return;
+      c.price = Math.max(1, r2(c.price * x.before / x.after)); pushHist(c);
+    });
+    if (d.news.length) s.news = s.news.filter(n => !d.news.includes(n.t + '|' + n.x));
+    if (d.banner) s.banner = null;
+    pushIdx(s); logit(s, '↩ Ongedaan gemaakt: ' + d.label);
+  });
+}
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !/INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName || '')) { e.preventDefault(); undo(); }
+});
+// ===UNDO-END
+
 // generiek veld aanpassen: ed(lijst|id, id, veld, waarde, isNummer)
 function ed(list, id, field, val, isNum) {
   mut(s => {
@@ -130,17 +172,17 @@ function ed(list, id, field, val, isNum) {
 const edN = (l, id, f, v) => `<input type="number" step="any" value="${v}" onchange="ed('${l}','${id}','${f}',this.value,1)">`;
 const edT = (l, id, f, v, w) => `<input type="text" value="${esc(v)}" style="${w ? 'width:' + w : ''}" onchange="ed('${l}','${id}','${f}',this.value)">`;
 const del = (l, id) => `<button class="no" onclick="if(confirm('Verwijderen?'))mut(s=>s.${l}=s.${l}.filter(x=>x.id==='${id}'?false:true))">✕</button>`;
-const sh = (id, p) => `<button onclick="mut(s=>shock(s,'${id}',${p}))">${p > 0 ? '+' : ''}${p}%</button>`;
+const sh = (id, p) => `<button onclick="act(s=>{shock(s,'${id}',${p});return 'koers '+(s.companies.find(c=>c.id==='${id}')||{}).tag+' ${p}%'})">${p > 0 ? '+' : ''}${p}%</button>`;
 
 function mv(dir) {
   const p = Math.abs(+$('#mvPct').value) || 0; if (!p) return;
-  mut(s => marketMove(s, dir * p, (+$('#mvVar').value || 0) / 100, $('#mvTx').value.trim() || null));
+  act(s => { marketMove(s, dir * p, (+$('#mvVar').value || 0) / 100, $('#mvTx').value.trim() || null, $('#mvPop').checked); return (dir < 0 ? 'Beurscrash ' : 'Beursstijging ') + p + '%'; });
   $('#mvTx').value = '';
 }
 function toggleRun() { mut(s => { s.running = !s.running; s.last = Date.now(); logit(s, s.running ? 'Beurs geopend' : 'Beurs gesloten'); }); }
 
 function trade(dir) {
-  mut(s => {
+  act(s => {
     const t = team(s, $('#tTeam').value), c = s.companies.find(c => c.id === $('#tCo').value), q = Math.floor(+$('#tQty').value);
     if (!t || !c || !(q > 0)) return;
     const cost = r2(q * c.price);
@@ -152,10 +194,11 @@ function trade(dir) {
       t.cash = r2(t.cash + cost); t.shares[c.id] -= q;
     }
     logit(s, `${t.name} ${dir > 0 ? 'kocht' : 'verkocht'} ${q}× ${c.tag} aan ${eur(c.price)}`);
+    return `${t.name} ${dir > 0 ? 'kocht' : 'verkocht'} ${q}× ${c.tag}`;
   });
 }
 function buyProp() {
-  mut(s => {
+  act(s => {
     const t = team(s, $('#pTeam').value), p = s.props.find(p => p.id === $('#pProp').value), q = Math.floor(+$('#pQty').value);
     if (!t || !p || !(q > 0)) return;
     const cost = r2(q * p.price);
@@ -164,6 +207,7 @@ function buyProp() {
     let fakes = 0;
     for (let i = 0; i < q; i++) { const f = Math.random() * 100 < p.fake; fakes += f; t.assets.push({ id: uid(), pid: p.id, val: f ? 0 : p.price }); }
     logit(s, `${t.name} kocht ${q}× ${p.name}${fakes ? ` (waarvan ${fakes} NAMAAK!)` : ''}`);
+    return `${t.name} kocht ${q}× ${p.name}`;
   });
 }
 function addCo() {
@@ -196,6 +240,9 @@ function render() {
   $('#runBtn').textContent = S.running ? '⏸ Pauzeer beurs' : '▶ Open beurs';
   $('#runBtn').className = S.running ? 'no' : 'go';
   if (document.activeElement !== $('#tickSec')) $('#tickSec').value = S.tickMs / 1000;
+  const lu = (S.undo || [])[(S.undo || []).length - 1];
+  $('#undoBtn').disabled = !lu; $('#undoBtn').style.opacity = lu ? 1 : .4;
+  $('#undoLbl').textContent = lu ? 'Laatste: ' + lu.label + ' (Ctrl+Z)' : 'Niets om ongedaan te maken';
   $('#hideR').checked = S.hideRanking;
   $('#rkSc').checked = S.rankScroll !== false;
   if (document.activeElement !== $('#scSp')) $('#scSp').value = S.scrollSpeed ?? 12;
